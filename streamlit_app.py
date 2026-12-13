@@ -197,11 +197,15 @@ if kind == 'clf':
     cm = pd.DataFrame(ev['confusion'], index=ev['labels'], columns=ev['labels']) \
         .reset_index().melt(id_vars='index', var_name='Prediksi', value_name='Jumlah') \
         .rename(columns={'index': 'Aktual'})
-    heat = alt.Chart(cm).mark_rect().encode(
-        x='Prediksi:N', y='Aktual:N',
+    base = alt.Chart(cm).encode(x='Prediksi:N', y='Aktual:N')
+    heat = base.mark_rect().encode(
         color=alt.Color('Jumlah:Q', scale=alt.Scale(scheme='blues'), legend=None)).properties(height=260)
+    mid = cm['Jumlah'].max() / 2
+    numbers = base.mark_text(fontSize=14).encode(
+        text='Jumlah:Q',
+        color=alt.condition(alt.datum.Jumlah > mid, alt.value('white'), alt.value('black')))
     e1.markdown('**Confusion Matrix (data uji)**')
-    e1.altair_chart(heat + heat.mark_text(color='black').encode(text='Jumlah:Q'), use_container_width=True)
+    e1.altair_chart(heat + numbers, use_container_width=True)
 
     recall = pd.DataFrame({'Kelas': ev['labels'],
                            'Recall (%)': [row[i] / max(sum(row), 1) * 100 for i, row in enumerate(ev['confusion'])]})
