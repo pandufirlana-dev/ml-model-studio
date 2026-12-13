@@ -115,9 +115,15 @@ def feature_cols(ds):
     return [f['col'] for f in DATASETS[ds]['features']]
 
 
+def data_path(filename):
+    """Cari file di folder data/ dulu; jika tidak ada, cari di folder yang sama dengan app.py."""
+    in_data = os.path.join(DATA, filename)
+    return in_data if os.path.exists(in_data) else os.path.join(BASE, filename)
+
+
 @lru_cache(maxsize=None)
 def load(ds):
-    return pd.read_csv(os.path.join(DATA, DATASETS[ds]['file']))
+    return pd.read_csv(data_path(DATASETS[ds]['file']))
 
 
 def encode(algo, X):
@@ -311,4 +317,5 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 8000))
     print(f'ML Model Studio berjalan di http://localhost:{port}  (Ctrl+C untuk berhenti)')
-    ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()
+    # 0.0.0.0 agar bisa diakses dari internet saat di-deploy (platform hosting mengatur PORT)
+    ThreadingHTTPServer(('0.0.0.0', port), Handler).serve_forever()
