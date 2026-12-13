@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ML Model Studio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --primary: #2563eb; --primary-soft: #eff6ff; --primary-line: #bfdbfe;
+    --accent: #f59e0b; --text: #0f172a; --muted: #64748b;
+    --border: #e2e8f0; --bg: #f8fafc; --card: #ffffff; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.5; }
+
+  /* Layout */
+  .layout { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
+  .sidebar { background: var(--card); border-right: 1px solid var(--border); padding: 20px 16px;
+             position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  main { padding: 28px 32px; min-width: 0; }
+
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; margin-bottom: 8px; }
+  .brand svg { width: 30px; height: 30px; }
+  .nav-title { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+               margin: 22px 4px 8px; font-weight: 600; }
+  .nav-group { display: flex; flex-direction: column; gap: 2px; }
+  .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 9px 10px;
+             border: 1px solid transparent; background: none; border-radius: 8px; cursor: pointer;
+             color: var(--text); font: inherit; font-size: 14px; }
+  .nav-btn:hover { background: var(--bg); }
+  .nav-btn.active { background: var(--primary-soft); border-color: var(--primary-line); color: var(--primary); font-weight: 600; }
+  .idx { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg);
+         font-size: 11px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); flex-shrink: 0; }
+  .nav-btn.active .idx { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+  h1 { margin: 0; font-size: 22px; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 999px;
+           background: var(--primary-soft); color: var(--primary); font-weight: 600; vertical-align: middle; margin-left: 6px; }
+  .desc { color: var(--muted); margin: 6px 0 20px; max-width: 780px; }
+  .muted { color: var(--muted); font-size: 13px; }
+
+  /* Cards & grid */
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; min-width: 0; }
+  .card h2 { font-size: 15px; margin: 0 0 14px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .section-title { font-size: 16px; margin: 30px 0 12px; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .metric .lbl { font-size: 12px; color: var(--muted); }
+  .metric .val { font-size: 21px; font-weight: 700; margin-top: 4px; }
+
+  /* Form */
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  input, select { font: inherit; color: var(--text); padding: 8px 10px; border: 1px solid var(--border);
+                  border-radius: 8px; background: #fff; width: 100%; }
+  input:focus, select:focus { outline: 2px solid var(--primary-line); border-color: var(--primary); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .btn { padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border); background: #fff;
+         cursor: pointer; font: inherit; font-size: 14px; color: var(--text); }
+  .btn:hover { background: var(--bg); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: #1d4ed8; }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  .error { color: #b91c1c; font-size: 13px; margin-top: 10px; min-height: 1em; }
+
+  /* Results */
+  .big { font-size: 26px; font-weight: 700; color: var(--primary); margin: 4px 0 12px; }
+  .result-note { margin: 10px 0 0; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; background: var(--bg); }
+  th:first-child, td:first-child { text-align: left; }
+  .chart-box { position: relative; height: 280px; }
+
+  /* Mobile / tablet */
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+    .nav-group { flex-direction: row; flex-wrap: wrap; }
+    .nav-btn { width: auto; }
+    .grid2 { grid-template-columns: 1fr; }
+    main { padding: 20px 16px; }
+  }
+  @media (max-width: 520px) {
+    .fields { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#2563eb"/>
+        <path d="M8 23V17M14 23V11M20 23V14M26 23V8" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      ML Model Studio
+    </div>
+    <div class="nav-title">Algoritma</div>
+    <div class="nav-group" id="algoNav"></div>
+    <div class="nav-title">Dataset</div>
+    <div class="nav-group" id="dsNav"></div>
+  </aside>
+
+  <main>
+    <h1 id="algoTitle"></h1>
+    <p class="desc" id="algoDesc"></p>
+
+    <div class="metrics" id="metrics"></div>
+
+    <div class="grid2">
+      <section class="card">
+        <h2>Input Parameter</h2>
+        <div class="fields" id="fields"></div>
+        <div class="actions">
+          <button class="btn" id="btnSample">Fill Sample Data</button>
+          <button class="btn" id="btnReset">Reset</button>
+          <button class="btn primary" id="btnRun">Run Prediction</button>
+        </div>
+        <div class="error" id="err"></div>
+      </section>
+
+      <section class="card">
+        <h2>Hasil Prediksi</h2>
+        <div id="result"><span class="muted">Memuat model...</span></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Visualisasi Hasil Prediksi</h2>
+      <div id="visBox"></div>
+    </section>
+
+    <h3 class="section-title">Dataset &amp; Feature Reference</h3>
+    <div class="grid2">
+      <section class="card">
+        <div id="dsInfo"></div>
+        <div class="tablewrap" id="featTable"></div>
+      </section>
+      <section class="card">
+        <h2>Tabel Preview Dataset (10 baris pertama)</h2>
+        <div class="tablewrap" id="preview"></div>
+      </section>
+    </div>
+
+    <h3 class="section-title">Grafik Evaluasi Model</h3>
+    <div class="grid2">
+      <section class="card"><h2 id="evalT1"></h2><div id="evalBox1"></div></section>
+      <section class="card"><h2 id="evalT2"></h2><div id="evalBox2"></div></section>
+    </div>
+  </main>
+</div>
+
+<script>
+// ----- Utilitas -----
+let META = null;
+const state = { algo: 'knn', ds: 'iris' };
+const charts = {};
+const $ = id => document.getElementById(id);
+const nf = (v, d = 2) => Number(v).toLocaleString('id-ID', { maximumFractionDigits: d });
+const pct = v => nf(v * 100, 1) + '%';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+const PAL = ['#2563eb', '#f59e0b', '#16a34a', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c', '#475569'];
+
+Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+Chart.defaults.color = '#64748b';
+
+function draw(canvasId, config) {
+  if (charts[canvasId]) charts[canvasId].destroy();
+  charts[canvasId] = new Chart($(canvasId), config);
+}
+function clearCharts() {
+  Object.values(charts).forEach(c => c.destroy());
+  Object.keys(charts).forEach(k => delete charts[k]);
+}
+
+// ----- Navigasi -----
+function renderNav() {
+  $('algoNav').innerHTML = Object.entries(META.algorithms).map(([k, a], i) =>
+    `<button class="nav-btn ${k === state.algo ? 'active' : ''}" data-algo="${k}">
+       <span class="idx">${i + 1}</span>${esc(a.name)}</button>`).join('');
+  $('dsNav').innerHTML = META.algorithms[state.algo].datasets.map(k =>
+    `<button class="nav-btn ${k === state.ds ? 'active' : ''}" data-ds="${k}">${esc(META.datasets[k].name)}</button>`).join('');
+}
+
+function setAlgo(a) {
+  state.algo = a;
+  if (!META.algorithms[a].datasets.includes(state.ds)) state.ds = META.algorithms[a].datasets[0];
+  renderAll();
+  runSample();
+}
+
+function setDs(ds) {
+  state.ds = ds;
+  renderAll();
+  runSample();
+}
+
+// ----- Tampilan awal per algoritma/dataset -----
+function renderAll() {
+  const a = META.algorithms[state.algo], d = META.datasets[state.ds];
+  renderNav();
+  $('algoTitle').innerHTML = `${esc(a.name)} <span class="badge">${esc(d.name)}</span>`;
+  $('algoDesc').textContent = a.desc;
+  $('metrics').innerHTML = '';
+  $('visBox').innerHTML = '';
+  $('evalBox1').innerHTML = '';
+  $('evalBox2').innerHTML = '';
+  $('evalT1').textContent = '';
+  $('evalT2').textContent = '';
+  clearCharts();
+  buildForm();
+  renderReference();
+  showPlaceholder();
+}
+
+function showPlaceholder() {
+  $('result').innerHTML = '<span class="muted">Isi input lalu tekan Run Prediction.</span>';
+}
+
+// ----- Form input -----
+function buildForm() {
+  const a = META.algorithms[state.algo], d = META.datasets[state.ds];
+  let html = d.features.map(f => {
+    const input = f.cat
+      ? `<select data-col="${esc(f.col)}">${range(f.lo, f.hi).map(v => `<option value="${v}">${v}</option>`).join('')}</select>`
+      : `<input type="number" data-col="${esc(f.col)}" min="${f.lo}" max="${f.hi}" step="${f.step}">`;
+    return `<label class="f">${esc(f.label)}${f.unit ? ` (${esc(f.unit)})` : ''}${input}</label>`;
+  }).join('');
+  if (a.hyper) {
+    html += `<label class="f">${esc(a.hyper.label)}
+      <input type="number" id="hyper" min="${a.hyper.min}" max="${a.hyper.max}" step="1"></label>`;
+  }
+  $('fields').innerHTML = html;
+  setValues('default');
+}
+
+// key = 'default' (Reset) atau 'sample' (Fill Sample Data)
+function setValues(key) {
+  const a = META.algorithms[state.algo], d = META.datasets[state.ds];
+  d.features.forEach(f => {
+    document.querySelector(`#fields [data-col="${f.col}"]`).value = f[key];
+  });
+  if (a.hyper) $('hyper').value = a.hyper.default;
+}
+
+function fillSample() { setValues('sample'); $('err').textContent = ''; }
+function resetForm() { setValues('default'); $('err').textContent = ''; showPlaceholder(); }
+
+function getValues() {
+  const values = {};
+  document.querySelectorAll('#fields [data-col]').forEach(el => values[el.dataset.col] = el.value);
+  return values;
+}
+
+// ----- Prediksi -----
+function runSample() { fillSample(); run(); }
+
+async function run() {
+  const btn = $('btnRun');
+  btn.disabled = true; btn.textContent = 'Memproses...'; $('err').textContent = '';
+  try {
+    const res = await fetch('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        algorithm: state.algo,
+        dataset: state.ds,
+        k: $('hyper') ? $('hyper').value : null,
+        values: getValues()
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Terjadi kesalahan.');
+    render(data);
+  } catch (e) {
+    $('err').textContent = e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Run Prediction';
+  }
+}
+
+function render(d) {
+  clearCharts();
+  const ds = META.datasets[d.dataset];
+  renderMetrics(d, ds);
+  renderResult(d, ds);
+  renderVis(d, ds);
+  renderEval(d, ds);
+}
+
+function renderMetrics(d, ds) {
+  const e = d.evaluation;
+  const items = d.kind === 'clf'
+    ? [['Akurasi (data uji)', pct(e.accuracy)], ['Data latih', nf(e.n_train, 0)],
+       ['Data uji', nf(e.n_test, 0)], ['Jumlah kelas', e.labels.length]]
+    : d.kind === 'reg'
+    ? [['R²', nf(e.r2, 4)], ['MAE', `${nf(e.mae)} ${ds.target_unit}`],
+       ['RMSE', `${nf(e.rmse)} ${ds.target_unit}`], ['Data uji', nf(e.n_test, 0)]]
+    : [['Inertia', nf(e.inertia, 1)], ['Silhouette Score', nf(e.silhouette, 4)],
+       ['Jumlah cluster', e.k], ['Jumlah data', nf(e.n, 0)]];
+  $('metrics').innerHTML = items.map(([l, v]) =>
+    `<div class="card metric"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+}
+
+function renderResult(d, ds) {
+  const p = d.prediction;
+  let html = '';
+  if (d.kind === 'clf') {
+    html += `<div class="muted">Hasil klasifikasi</div><div class="big">${esc(p.label)}</div>`;
+    html += '<div class="tablewrap"><table><tr><th>Kelas</th><th>Probabilitas</th></tr>' +
+      p.probabilities.map(r => `<tr style="${r.label === p.label ? 'font-weight:700' : ''}">
+        <td>${esc(r.label)}</td><td>${pct(r.prob)}</td></tr>`).join('') + '</table></div>';
+  } else if (d.kind === 'reg') {
+    html += `<div class="muted">Estimasi ${esc(ds.target_label)}</div>
+      <div class="big">${nf(p.value)} ${esc(ds.target_unit)}</div>
+      <p class="muted result-note">Intercept model: ${nf(p.intercept)}. Grafik visualisasi menunjukkan kontribusi tiap fitur terhadap estimasi.</p>`;
+  } else {
+    html += `<div class="muted">Data termasuk ke</div><div class="big">Cluster ${p.cluster + 1}</div>`;
+    html += '<div class="tablewrap"><table><tr><th>Cluster</th><th>Jumlah</th>' +
+      ds.features.map(f => `<th>${esc(f.label)}</th>`).join('') + '</tr>' +
+      p.centroids.map(c => `<tr style="${c.cluster === p.cluster ? 'font-weight:700;background:#eff6ff' : ''}">
+        <td>${c.cluster + 1}</td><td>${nf(c.size, 0)}</td>` +
+        ds.features.map(f => `<td>${nf(c.values[f.col])}</td>`).join('') + '</tr>').join('') +
+      '</table></div>';
+    html += '<p class="muted result-note">Centroid dalam satuan asli. Baris biru adalah cluster hasil prediksi.</p>';
+  }
+  $('result').innerHTML = html;
+}
+
+// ----- Visualisasi hasil prediksi -----
+function renderVis(d, ds) {
+  const p = d.prediction;
+  $('visBox').innerHTML = '<div class="chart-box"><canvas id="cVis"></canvas></div>';
+
+  if (d.kind === 'clf') {
+    draw('cVis', {
+      type: 'bar',
+      data: {
+        labels: p.probabilities.map(r => r.label),
+        datasets: [{ label: 'Probabilitas (%)', data: p.probabilities.map(r => r.prob * 100),
+                     backgroundColor: p.probabilities.map((_, i) => PAL[i % PAL.length]), borderRadius: 6 }]
+      },
+      options: {
+        indexAxis: 'y',
+        plugins: { legend: { display: false } },
+        scales: { x: { min: 0, max: 100, title: { display: true, text: 'Probabilitas (%)' } } }
+      }
+    });
+  } else if (d.kind === 'reg') {
+    const vals = p.contributions.map(c => c.value);
+    draw('cVis', {
+      type: 'bar',
+      data: {
+        labels: p.contributions.map(c => c.label),
+        datasets: [{ label: `Kontribusi (${ds.target_unit})`, data: vals,
+                     backgroundColor: vals.map(v => v >= 0 ? PAL[0] : PAL[3]), borderRadius: 6 }]
+      },
+      options: {
+        indexAxis: 'y',
+        plugins: { legend: { display: false } },
+        scales: { x: { title: { display: true, text: `Kontribusi (${ds.target_unit})` } } }
+      }
+    });
+  } else {
+    const k = d.evaluation.k;
+    const groups = Array.from({ length: k }, (_, i) => ({
+      label: `Cluster ${i + 1}`, data: [], backgroundColor: PAL[i % PAL.length], pointRadius: 4
+    }));
+    d.evaluation.scatter.forEach(pt => groups[pt.c].data.push({ x: pt.x, y: pt.y }));
+    groups.push({ label: 'Input Anda', data: [d.input_point], backgroundColor: '#0f172a',
+                  pointRadius: 9, pointStyle: 'rectRot' });
+    draw('cVis', {
+      type: 'scatter',
+      data: { datasets: groups },
+      options: {
+        plugins: { title: { display: true, text: 'Persebaran cluster (proyeksi PCA 2D)' } },
+        scales: { x: { title: { display: true, text: 'PC1' } }, y: { title: { display: true, text: 'PC2' } } }
+      }
+    });
+  }
+}
+
+// ----- Grafik evaluasi model (bagian bawah) -----
+function renderEval(d, ds) {
+  const e = d.evaluation;
+
+  if (d.kind === 'clf') {
+    $('evalT1').textContent = 'Confusion Matrix (data uji)';
+    $('evalT2').textContent = 'Recall per Kelas';
+    const max = Math.max(...e.confusion.flat()) || 1;
+    $('evalBox1').innerHTML = '<div class="tablewrap"><table><tr><th>Aktual / Prediksi</th>' +
+      e.labels.map(l => `<th>${esc(l)}</th>`).join('') + '</tr>' +
+      e.confusion.map((row, i) => `<tr><th>${esc(e.labels[i])}</th>` + row.map(v =>
+        `<td style="background:rgba(37,99,235,${(0.05 + 0.55 * v / max).toFixed(2)})">${v}</td>`).join('') +
+        '</tr>').join('') + '</table></div>';
+    const recall = e.confusion.map((row, i) => {
+      const total = row.reduce((a, b) => a + b, 0);
+      return total ? row[i] / total * 100 : 0;
+    });
+    $('evalBox2').innerHTML = '<div class="chart-box"><canvas id="cEval2"></canvas></div>';
+    draw('cEval2', {
+      type: 'bar',
+      data: { labels: e.labels, datasets: [{ label: 'Recall (%)', data: recall, backgroundColor: PAL[0], borderRadius: 6 }] },
+      options: { plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 100 } } }
+    });
+  }
+
+  else if (d.kind === 'reg') {
+    $('evalT1').textContent = 'Actual vs Predicted (data uji)';
+    $('evalT2').textContent = 'Distribusi Residual (Prediksi − Aktual)';
+    $('evalBox1').innerHTML = '<div class="chart-box"><canvas id="cEval1"></canvas></div>';
+    $('evalBox2').innerHTML = '<div class="chart-box"><canvas id="cEval2"></canvas></div>';
+    const vals = e.scatter.flat();
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    draw('cEval1', {
+      type: 'scatter',
+      data: { datasets: [
+        { label: 'Data uji', data: e.scatter.map(([a, p]) => ({ x: a, y: p })),
+          backgroundColor: 'rgba(37,99,235,0.5)', pointRadius: 3 },
+        { label: 'Sempurna (y = x)', type: 'line', data: [{ x: lo, y: lo }, { x: hi, y: hi }],
+          borderColor: PAL[1], borderWidth: 2, pointRadius: 0 }
+      ] },
+      options: { scales: {
+        x: { title: { display: true, text: `Aktual (${ds.target_unit})` } },
+        y: { title: { display: true, text: `Prediksi (${ds.target_unit})` } } } }
+    });
+    const h = e.hist;
+    draw('cEval2', {
+      type: 'bar',
+      data: {
+        labels: h.edges.slice(0, -1).map((v, i) => nf((v + h.edges[i + 1]) / 2, 1)),
+        datasets: [{ label: 'Jumlah data', data: h.counts, backgroundColor: PAL[0], barPercentage: 1, categoryPercentage: 1 }]
+      },
+      options: { plugins: { legend: { display: false } },
+        scales: { x: { title: { display: true, text: 'Nilai residual (tengah interval)' } } } }
+    });
+  }
+
+  else {
+    $('evalT1').textContent = 'Elbow Method (Inertia vs jumlah cluster)';
+    $('evalT2').textContent = 'Ukuran Setiap Cluster';
+    $('evalBox1').innerHTML = '<div class="chart-box"><canvas id="cEval1"></canvas></div>';
+    $('evalBox2').innerHTML = '<div class="chart-box"><canvas id="cEval2"></canvas></div>';
+    draw('cEval1', {
+      type: 'line',
+      data: { labels: e.elbow.map(r => r.k), datasets: [{
+        label: 'Inertia', data: e.elbow.map(r => r.inertia), borderColor: PAL[0], backgroundColor: PAL[0],
+        pointRadius: e.elbow.map(r => r.k === e.k ? 8 : 4), tension: 0.2 }] },
+      options: { scales: {
+        x: { title: { display: true, text: 'Jumlah cluster (k)' } },
+        y: { title: { display: true, text: 'Inertia' } } } }
+    });
+    draw('cEval2', {
+      type: 'bar',
+      data: { labels: e.sizes.map((_, i) => `Cluster ${i + 1}`), datasets: [{
+        label: 'Jumlah data', data: e.sizes, backgroundColor: e.sizes.map((_, i) => PAL[i % PAL.length]), borderRadius: 6 }] },
+      options: { plugins: { legend: { display: false } } }
+    });
+  }
+}
+
+// ----- Dataset & Feature Reference + Preview -----
+function renderReference() {
+  const a = META.algorithms[state.algo], d = META.datasets[state.ds];
+  const target = a.kind === 'clu'
+    ? 'tanpa label (unsupervised)'
+    : `<b>${esc(d.target_label)}</b>${d.target_unit ? ' (' + esc(d.target_unit) + ')' : ''}`;
+  $('dsInfo').innerHTML = `<p class="desc" style="margin:0 0 10px">${esc(d.desc)}</p>
+    <p class="muted" style="margin:0 0 12px">Jumlah data: <b>${nf(d.rows, 0)}</b> baris · Target: ${target}</p>`;
+
+  $('featTable').innerHTML = '<table><tr><th>Fitur</th><th>Satuan</th><th>Rentang</th><th>Contoh</th></tr>' +
+    d.features.map(f => `<tr>
+      <td>${esc(f.label)}<br><span class="muted">${esc(f.col)}</span></td>
+      <td>${esc(f.unit || '-')}</td>
+      <td>${f.cat ? `${f.lo}–${f.hi} (kategori)` : `${nf(f.lo)}–${nf(f.hi)}`}</td>
+      <td>${nf(f.sample)}</td></tr>`).join('') + '</table>';
+
+  const pv = d.preview;
+  $('preview').innerHTML = '<table><tr>' + pv.columns.map(c => `<th>${esc(c)}</th>`).join('') + '</tr>' +
+    pv.rows.map(r => '<tr>' + r.map(v => `<td>${typeof v === 'number' ? nf(v, 2) : esc(v)}</td>`).join('') + '</tr>').join('') +
+    '</table>';
+}
+
+// ----- Inisialisasi -----
+async function init() {
+  try {
+    META = await (await fetch('/api/meta')).json();
+  } catch (e) {
+    $('err').textContent = 'Gagal memuat data dari server. Pastikan app.py sudah berjalan.';
+    return;
+  }
+  $('algoNav').onclick = e => { const b = e.target.closest('[data-algo]'); if (b) setAlgo(b.dataset.algo); };
+  $('dsNav').onclick = e => { const b = e.target.closest('[data-ds]'); if (b) setDs(b.dataset.ds); };
+  $('btnSample').onclick = fillSample;
+  $('btnReset').onclick = resetForm;
+  $('btnRun').onclick = run;
+  setAlgo('knn');
+}
+
+init();
+</script>
+</body>
+</html>
