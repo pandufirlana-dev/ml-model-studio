@@ -21,15 +21,12 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 import pandas as pd
-from sklearn.cluster import KMeans
-from sklearn.decomposition import PCA
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import (accuracy_score, confusion_matrix, mean_absolute_error,
                              mean_squared_error, r2_score, silhouette_score)
 from sklearn.model_selection import train_test_split
 from sklearn.naive_bayes import CategoricalNB, GaussianNB
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.preprocessing import StandardScaler
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, 'data')
@@ -105,9 +102,6 @@ ALGOS = {
     'lr': dict(name='Linear Regression', kind='reg', datasets=['harga', 'concrete'],
                desc='Mengestimasi nilai target sebagai kombinasi linear dari fitur. Dievaluasi dengan R², MAE, dan RMSE.',
                hyper=None),
-    'kmeans': dict(name='K-Means Clustering', kind='clu', datasets=['iris', 'harga', 'concrete'],
-                   desc='Mengelompokkan data tanpa label ke dalam k cluster. Input Anda ditempatkan pada cluster terdekat.',
-                   hyper=dict(label='Jumlah cluster (k)', default=3, min=2, max=10)),
 }
 
 
@@ -142,14 +136,6 @@ def to_num(value, label):
 # TRAINING & EVALUASI
 # ---------------------------------------------------------------------------
 @lru_cache(maxsize=None)
-def elbow(ds):
-    """Inertia untuk k = 1..10 (metode Elbow)."""
-    Z = StandardScaler().fit_transform(load(ds)[feature_cols(ds)])
-    return [{'k': k, 'inertia': float(KMeans(n_clusters=k, n_init=10, random_state=SEED).fit(Z).inertia_)}
-            for k in range(1, 11)]
-
-
-@lru_cache(maxsize=None)
 def fit(algo, ds, k):
     """Melatih model sekali lalu menyimpannya di cache. Mengembalikan model dan metrik evaluasi."""
     cfg, kind = DATASETS[ds], ALGOS[algo]['kind']
@@ -182,18 +168,6 @@ def fit(algo, ds, k):
                   n_train=len(ytr), n_test=len(yte))
         return dict(model=model, cols=cols, eval=ev)
 
-    # K-Means: unsupervised, memakai seluruh fitur tanpa label
-    scaler = StandardScaler().fit(X)
-    Z = scaler.transform(X)
-    km = KMeans(n_clusters=k, n_init=10, random_state=SEED).fit(Z)
-    pca = PCA(n_components=2, random_state=SEED).fit(Z)
-    P = pca.transform(Z)
-    idx = np.random.RandomState(SEED).choice(len(Z), min(500, len(Z)), replace=False)
-    ev = dict(inertia=float(km.inertia_), silhouette=float(silhouette_score(Z, km.labels_)),
-              k=k, n=len(Z), sizes=np.bincount(km.labels_, minlength=k).tolist(),
-              scatter=[dict(x=float(P[i, 0]), y=float(P[i, 1]), c=int(km.labels_[i])) for i in idx],
-              elbow=elbow(ds))
-    return dict(model=km, scaler=scaler, pca=pca, cols=cols, eval=ev)
 
 
 # ---------------------------------------------------------------------------
@@ -243,19 +217,6 @@ def run(body):
             contributions=[dict(label=f['label'], value=float(model.coef_[i] * row[f['col']]))
                            for i, f in enumerate(cfg['features'])])
 
-    else:
-        km, scaler, pca = m['model'], m['scaler'], m['pca']
-        z = scaler.transform(x)
-        c = int(km.predict(z)[0])
-        centroids = scaler.inverse_transform(km.cluster_centers_)
-        out['k'] = k
-        out['prediction'] = dict(
-            cluster=c,
-            centroids=[dict(cluster=i, size=m['eval']['sizes'][i],
-                            values={col: float(v) for col, v in zip(m['cols'], centroids[i])})
-                       for i in range(k)])
-        p = pca.transform(z)[0]
-        out['input_point'] = dict(x=float(p[0]), y=float(p[1]))
 
     return out
 

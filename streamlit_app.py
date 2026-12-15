@@ -41,40 +41,36 @@ def apply_values(algo, ds, which):
         st.session_state.pop(PRED_KEY, None)
 
 
-# ---------------------------------------------------------------- SIDEBAR
-with st.sidebar:
-    st.header('ML Model Studio')
-    st.caption('Multi-Algorithm Machine Learning Predictor')
-    st.markdown('**Algoritma**')
-    algo = st.radio('Algoritma', list(ALGOS), format_func=lambda a: ALGOS[a]['name'],
-                    label_visibility='collapsed', key='algo')
-    st.markdown('**Dataset**')
-    ds = st.radio('Dataset', ALGOS[algo]['datasets'], format_func=lambda d: DATASETS[d]['name'],
-                  label_visibility='collapsed', key=f'ds__{algo}')
+# ---------------------------------------------------------------- JUDUL & PILIHAN (di atas)
+st.title('ML Model Studio')
+st.caption('Multi-Algorithm Machine Learning Predictor')
+
+algo = st.radio('Algoritma', list(ALGOS), format_func=lambda a: ALGOS[a]['name'],
+                horizontal=True, key='algo')
+ds = st.radio('Dataset', ALGOS[algo]['datasets'], format_func=lambda d: DATASETS[d]['name'],
+              horizontal=True, key=f'ds__{algo}')
+st.divider()
 
 A, D = ALGOS[algo], M['datasets'][ds]
 FEATS = D['features']
 HK = f'{algo}__k'
+kind = A['kind']
 init_values(algo, ds)
 
 # ---------------------------------------------------------------- HEADER & METRIK
-st.title(A['name'])
+st.header(A['name'])
 st.caption(f"Dataset: {D['name']}")
 st.write(A['desc'])
 
 k = int(st.session_state[HK]) if A['hyper'] else 0
 ev = fit(algo, ds, k)['eval']
-kind = A['kind']
 
 if kind == 'clf':
     items = [('Akurasi (data uji)', f"{ev['accuracy'] * 100:.1f}%"), ('Data latih', f"{ev['n_train']:,}"),
              ('Data uji', f"{ev['n_test']:,}"), ('Jumlah kelas', len(ev['labels']))]
-elif kind == 'reg':
+else:
     items = [('R²', f"{ev['r2']:.4f}"), ('MAE', f"{ev['mae']:,.2f} {D['target_unit']}"),
              ('RMSE', f"{ev['rmse']:,.2f} {D['target_unit']}"), ('Data uji', f"{ev['n_test']:,}")]
-else:
-    items = [('Inertia', f"{ev['inertia']:,.1f}"), ('Silhouette Score', f"{ev['silhouette']:.4f}"),
-             ('Jumlah cluster', ev['k']), ('Jumlah data', f"{ev['n']:,}")]
 
 for col, (label, value) in zip(st.columns(4), items):
     col.metric(label, value)
@@ -128,17 +124,10 @@ with right:
             df = pd.DataFrame(p['probabilities']).rename(columns={'label': 'Kelas', 'prob': 'Probabilitas'})
             st.dataframe(df, hide_index=True, column_config={
                 'Probabilitas': st.column_config.ProgressColumn('Probabilitas', min_value=0, max_value=1, format='%.1f')})
-        elif kind == 'reg':
+        else:
             p = res['prediction']
             st.metric(f"Estimasi {D['target_label']}", f"{p['value']:,.2f} {D['target_unit']}")
             st.caption(f"Intercept model: {p['intercept']:,.2f}. Grafik di bawah menunjukkan kontribusi tiap fitur.")
-        else:
-            p = res['prediction']
-            st.metric('Data termasuk ke', f"Cluster {p['cluster'] + 1}")
-            rows = [{'Cluster': c['cluster'] + 1, 'Jumlah': c['size'],
-                     **{f['label']: round(c['values'][f['col']], 2) for f in FEATS}} for c in p['centroids']]
-            st.dataframe(pd.DataFrame(rows), hide_index=True)
-            st.caption('Centroid dalam satuan asli.')
 
 # ---------------------------------------------------------------- VISUALISASI HASIL
 st.subheader('Visualisasi Hasil Prediksi')
@@ -149,22 +138,13 @@ if res:
         chart = alt.Chart(df).mark_bar(cornerRadius=4, color='#2563eb').encode(
             x=alt.X('prob:Q', title='Probabilitas (%)', scale=alt.Scale(domain=[0, 100])),
             y=alt.Y('label:N', sort=None, title=None)).properties(height=220)
-    elif kind == 'reg':
+    else:
         df = pd.DataFrame(res['prediction']['contributions'])
         chart = alt.Chart(df).mark_bar(cornerRadius=4).encode(
             x=alt.X('value:Q', title=f"Kontribusi ({D['target_unit']})"),
             y=alt.Y('label:N', sort=None, title=None),
             color=alt.condition(alt.datum.value >= 0, alt.value('#2563eb'), alt.value('#dc2626'))
         ).properties(height=260)
-    else:
-        sc = pd.DataFrame(ev['scatter'])
-        sc['Cluster'] = (sc['c'] + 1).map(lambda v: f'Cluster {v}')
-        base = alt.Chart(sc).mark_circle(size=60, opacity=0.7).encode(
-            x=alt.X('x:Q', title='PC1'), y=alt.Y('y:Q', title='PC2'),
-            color=alt.Color('Cluster:N'))
-        point = alt.Chart(pd.DataFrame([res['input_point']])).mark_point(
-            shape='diamond', size=300, color='black', filled=True).encode(x='x:Q', y='y:Q')
-        chart = (base + point).properties(height=340, title='Persebaran cluster (proyeksi PCA 2D). Titik hitam = input Anda')
     st.altair_chart(chart, use_container_width=True)
 else:
     st.caption('Grafik akan muncul setelah Run Prediction.')
@@ -174,8 +154,7 @@ st.subheader('Dataset & Feature Reference')
 ref1, ref2 = st.columns(2)
 with ref1:
     with st.container(border=True):
-        target = 'tanpa label (unsupervised)' if kind == 'clu' else \
-            f"{D['target_label']}" + (f" ({D['target_unit']})" if D['target_unit'] else '')
+        target = f"{D['target_label']}" + (f" ({D['target_unit']})" if D['target_unit'] else '')
         st.write(D['desc'])
         st.caption(f"Jumlah data: {D['rows']:,} baris · Target: {target}")
         feat_df = pd.DataFrame([{
@@ -214,14 +193,15 @@ if kind == 'clf':
         x='Kelas:N', y=alt.Y('Recall (%):Q', scale=alt.Scale(domain=[0, 100]))).properties(height=260),
         use_container_width=True)
 
-elif kind == 'reg':
+else:
     pts = pd.DataFrame(ev['scatter'], columns=['Aktual', 'Prediksi'])
     lo, hi = float(pts.values.min()), float(pts.values.max())
     line = pd.DataFrame({'Aktual': [lo, hi], 'Prediksi': [lo, hi]})
     e1.markdown('**Actual vs Predicted (data uji)**')
     e1.altair_chart(
-        alt.Chart(pts).mark_circle(size=40, opacity=0.5).encode(x=alt.X('Aktual:Q', title=f"Aktual ({D['target_unit']})"),
-                                                                 y=alt.Y('Prediksi:Q', title=f"Prediksi ({D['target_unit']})"))
+        alt.Chart(pts).mark_circle(size=40, opacity=0.5).encode(
+            x=alt.X('Aktual:Q', title=f"Aktual ({D['target_unit']})"),
+            y=alt.Y('Prediksi:Q', title=f"Prediksi ({D['target_unit']})"))
         + alt.Chart(line).mark_line(color='#f59e0b', strokeWidth=2).encode(x='Aktual:Q', y='Prediksi:Q'),
         use_container_width=True)
 
@@ -232,16 +212,3 @@ elif kind == 'reg':
     e2.altair_chart(alt.Chart(hist).mark_bar(color='#2563eb').encode(
         x=alt.X('Residual:Q', title='Nilai residual'), y='Jumlah data:Q').properties(height=260),
         use_container_width=True)
-
-else:
-    el = pd.DataFrame(ev['elbow'])
-    e1.markdown('**Elbow Method (inertia vs jumlah cluster)**')
-    e1.altair_chart(alt.Chart(el).mark_line(point=True, color='#2563eb').encode(
-        x=alt.X('k:O', title='Jumlah cluster (k)'), y=alt.Y('inertia:Q', title='Inertia')).properties(height=260),
-        use_container_width=True)
-
-    sizes = pd.DataFrame({'Cluster': [f'Cluster {i + 1}' for i in range(len(ev['sizes']))],
-                          'Jumlah data': ev['sizes']})
-    e2.markdown('**Ukuran setiap cluster**')
-    e2.altair_chart(alt.Chart(sizes).mark_bar(cornerRadius=4, color='#2563eb').encode(
-        x='Cluster:N', y='Jumlah data:Q').properties(height=260), use_container_width=True)
