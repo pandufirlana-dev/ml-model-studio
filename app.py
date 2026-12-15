@@ -27,6 +27,7 @@ from sklearn.metrics import (accuracy_score, confusion_matrix, mean_absolute_err
 from sklearn.model_selection import train_test_split
 from sklearn.naive_bayes import CategoricalNB, GaussianNB
 from sklearn.neighbors import KNeighborsClassifier
+from sklearn.preprocessing import KBinsDiscretizer
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, 'data')
@@ -93,11 +94,11 @@ ALGOS = {
     'knn': dict(name='K-Nearest Neighbors (KNN)', kind='clf', datasets=['iris', 'balance'],
                 desc='Menentukan kelas data baru dari mayoritas k tetangga terdekat pada data latih.',
                 hyper=dict(label='Jumlah tetangga (k)', default=5, min=1, max=15)),
-    'gnb': dict(name='Gaussian Naive Bayes', kind='clf', datasets=['iris'],
+    'gnb': dict(name='Gaussian Naive Bayes', kind='clf', datasets=['iris', 'balance'],
                 desc='Naive Bayes untuk fitur numerik. Setiap fitur diasumsikan berdistribusi normal pada tiap kelas.',
                 hyper=None),
-    'cnb': dict(name='Categorical Naive Bayes', kind='clf', datasets=['balance'],
-                desc='Naive Bayes untuk fitur kategorikal. Peluang dihitung untuk setiap kategori pada tiap kelas.',
+    'cnb': dict(name='Categorical Naive Bayes', kind='clf', datasets=['iris', 'balance'],
+                desc='Naive Bayes untuk fitur kategorikal. Pada Iris, fitur numerik dibagi menjadi 5 kategori terlebih dahulu.',
                 hyper=None),
     'lr': dict(name='Linear Regression', kind='reg', datasets=['harga', 'concrete'],
                desc='Mengestimasi nilai target sebagai kombinasi linear dari fitur. Dievaluasi dengan R², MAE, dan RMSE.',
@@ -120,9 +121,16 @@ def load(ds):
     return pd.read_csv(data_path(DATASETS[ds]['file']))
 
 
-def encode(algo, X):
-    """CategoricalNB membutuhkan indeks kategori mulai dari 0; nilai 1-5 diubah menjadi 0-4."""
-    return X.astype(int) - 1 if algo == 'cnb' else X
+def encode(algo, X, binner=None):
+    """Mengubah fitur menjadi bentuk yang sesuai untuk Categorical NB.
+    - Balance Scale: nilai kategori 1-5 diubah menjadi indeks 0-4.
+    - Iris (numerik): dibagi menjadi 5 kategori dengan binner dari data latih.
+    Algoritma lain tidak diubah."""
+    if algo != 'cnb':
+        return X
+    if binner is not None:
+        return pd.DataFrame(binner.transform(X).astype(int), columns=X.columns)
+    return X.astype(int) - 1
 
 
 def to_num(value, label):
@@ -145,15 +153,18 @@ def fit(algo, ds, k):
 
     if kind == 'clf':
         Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=SEED, stratify=y)
+        binner = None
+        if algo == 'cnb' and ds == 'iris':
+            binner = KBinsDiscretizer(n_bins=5, encode='ordinal', strategy='quantile').fit(Xtr)
         model = {'knn': KNeighborsClassifier(n_neighbors=k),
                  'gnb': GaussianNB(),
                  'cnb': CategoricalNB(min_categories=5, alpha=1.0)}[algo]
-        model.fit(encode(algo, Xtr), ytr)
-        pred = model.predict(encode(algo, Xte))
+        model.fit(encode(algo, Xtr, binner), ytr)
+        pred = model.predict(encode(algo, Xte, binner))
         cm = confusion_matrix(yte, pred, labels=model.classes_)
         ev = dict(accuracy=float(accuracy_score(yte, pred)), labels=[str(c) for c in model.classes_],
                   confusion=cm.tolist(), n_train=len(ytr), n_test=len(yte))
-        return dict(model=model, cols=cols, eval=ev)
+        return dict(model=model, cols=cols, eval=ev, binner=binner)
 
     if kind == 'reg':
         Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=SEED)
@@ -202,7 +213,7 @@ def run(body):
 
     if kind == 'clf':
         model = m['model']
-        proba = model.predict_proba(encode(algo, x))[0]
+        proba = model.predict_proba(encode(algo, x, m['binner']))[0]
         best = int(np.argmax(proba))
         out['prediction'] = dict(
             label=str(model.classes_[best]),
